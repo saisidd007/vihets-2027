@@ -1,0 +1,16 @@
+# secrets: never commit
+.env
+
+# data (shared separately as a zip)
+data/raw/
+data/processed/
+
+# outputs: keep results, drop logs and the raw LLM call cache
+outputs/llm_cache.sqlite
+outputs/*.log
+
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/

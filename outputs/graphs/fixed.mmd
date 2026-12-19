@@ -1,0 +1,30 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__(<p>__start__</p>)
+	adjudicator(adjudicator)
+	temporal_agent(temporal_agent)
+	spatial_agent(spatial_agent)
+	fixed_tools(fixed_tools)
+	single_agent(single_agent)
+	finalize(finalize)
+	recovery(recovery)
+	safety_check(safety_check)
+	__end__(<p>__end__</p>)
+	__start__ --> fixed_tools;
+	adjudicator -.-> finalize;
+	adjudicator -. &nbsp;spatial&nbsp; .-> spatial_agent;
+	adjudicator -. &nbsp;temporal&nbsp; .-> temporal_agent;
+	finalize --> recovery;
+	fixed_tools --> adjudicator;
+	recovery --> safety_check;
+	spatial_agent --> adjudicator;
+	temporal_agent --> adjudicator;
+	safety_check --> __end__;
+	adjudicator -.-> adjudicator;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

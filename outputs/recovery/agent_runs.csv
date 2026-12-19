@@ -1,0 +1,2 @@
+n,action_accuracy,action_accuracy_consistent,action_accuracy_answered_only,n_answered,action_accuracy_by_label,unnecessary_exclusion_rate,c5_suppression_rate,n_estimates,recon_mae_corrupted,recon_rmse_corrupted,recon_mae_window,rule_triggers,file
+8,0.625,1.0,1.0,5,"{'C1': 0.0, 'C2': 1.0, 'C3': 1.0, 'C4': 0.5, 'C5': 1.0}",0.0,0.0,4,2.122,2.518,2.122,"{'rule 1': 0, 'rule 2': 0, 'rule 3': 0, 'rule 4': 0, 'other': 0}",val_adaptive_direct_b4_s0_n5_p2.jsonl
