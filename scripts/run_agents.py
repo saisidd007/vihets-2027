@@ -109,6 +109,9 @@ def main():
     ap.add_argument("--workers", type=int, default=1,
                     help="parallel workers (Groq: one key each, from GROQ_API_KEYS / GROQ_API_KEY_2..; "
                          "a worker whose key hits the daily limit takes the next unused key)")
+    ap.add_argument("--keys", default=None,
+                    help="use only these Groq keys, by number in .env order (1 = GROQ_API_KEY), e.g. 7,8,9; "
+                         "lets two runs share the keys without competing")
     ap.add_argument("--dry-run", action="store_true", help="only show the sample, keys and what is left to do")
     args = ap.parse_args()
 
@@ -135,6 +138,10 @@ def main():
         todo = todo[:args.limit]
 
     keys = groq_keys() if args.backend == "groq" else []
+    if keys and args.keys:
+        want = [int(k) for k in args.keys.split(",") if k.strip()]
+        keys = [keys[k - 1] for k in want if 1 <= k <= len(keys)]
+        print(f"using only key numbers {want} (logged below as key#1..{len(keys)} of this run)")
     n_workers = max(1, args.workers)
     if args.backend == "groq":
         if not keys:

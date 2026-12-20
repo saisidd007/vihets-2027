@@ -174,3 +174,10 @@ Reason: limited time and the free Groq quota (100 requests/day per account).
   budget 4) on the 60 test cases. SA was not run, so H2-3 is NOT RUN. The code was not committed before the
   runs (records carry commit 2115ab3 + uncommitted changes), so V8 is reported as FAIL.
 - All test IDs, metrics and pass thresholds are otherwise unchanged.
+
+### 20 Dec 2026 (afternoon): PEMS-BAY replication
+- Same code, prompts (p4), benchmark settings, sample rule (10 per class, seed 0, budget 4) and pass criteria as METR-LA; nothing tuned on PEMS-BAY. Run with `FORENSICS_DATASET=pems-bay` (outputs in `outputs/pems-bay/`, data in `data/processed/pems-bay/`).
+- Road graph: DCRNN `distances_bay_2017.csv`; adjacency rebuilt with DCRNN's gen_adj_mx rule (equal to `adj_mx_bay.pkl` within 1e-7).
+- Evidence model and few-shot examples retrained on PEMS-BAY train by the same script (replication, not transfer).
+- Result: 13 PASS / 10 FAIL / 7 NOT RUN / 10 REPORT. H1-1 and H2-2 pass on METR-LA but FAIL on PEMS-BAY; S4/S6 differ (tiny subsets). Gate threshold not changed after seeing results.
+- Fixed-pipeline run was resumed several times (Groq per-minute and daily limits); 60 unique cases, no duplicates.

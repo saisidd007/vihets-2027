@@ -25,7 +25,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from . import config as C
 
 DEFAULT_MODEL = os.environ.get("FORENSICS_MODEL", "openai/gpt-oss-120b")
-CACHE_DB = C.OUTPUTS / "llm_cache.sqlite"
+CACHE_DB = C.LLM_CACHE_DB
 _ROLE = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
 
 

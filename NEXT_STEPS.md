@@ -38,3 +38,7 @@
    (B also: `--variant single`)
 4. `python scripts/check_hypotheses.py --split test --per-class 10` → results.md → paper tables.
 5. Push to github.com/saisidd007/vihets-2027; write the paper.
+
+## Done 20 Dec (afternoon): PEMS-BAY replication
+- Full pipeline on PEMS-BAY (`FORENSICS_DATASET=pems-bay`): benchmark + features + evidence model (3 seeds), baselines, recovery oracle, agent + fixed LLM runs (60 cases), check_hypotheses.
+- PDF: `outputs/pems-bay/report/VEHITS_pemsbay_replication.pdf` (`python scripts/make_pemsbay_report.py`). Main report updated to point to it.

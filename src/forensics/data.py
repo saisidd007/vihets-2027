@@ -1,4 +1,4 @@
-"""Loading METR-LA, the road graph, and the chronological split.
+"""Loading the speed data (METR-LA or PEMS-BAY, see config.DATASET), the road graph, and the chronological split.
 
 Conventions used everywhere in the project:
   X        : float array (T, N), speeds in mph, column order = graph sensor order
@@ -56,7 +56,38 @@ class Dataset:
         return self.X.shape[0]
 
 
+def _distance_matrix(d: pd.DataFrame, id_to_ind: dict[str, int], n: int) -> np.ndarray:
+    dist = np.full((n, n), np.inf)
+    np.fill_diagonal(dist, 0.0)
+    d = d[d["from"].isin(id_to_ind) & d["to"].isin(id_to_ind)]
+    fi = d["from"].map(id_to_ind).to_numpy()
+    ti = d["to"].map(id_to_ind).to_numpy()
+    dist[fi, ti] = d["cost"].to_numpy(dtype=float)
+    return dist
+
+
+def load_network_bay() -> Network:
+    """PEMS-BAY: sensor order = columns of pems-bay.h5 (same order as DCRNN's adj_mx_bay.pkl);
+    adjacency rebuilt from the distances with DCRNN's gen_adj_mx rule."""
+    cols = pd.read_hdf(C.PEMS_BAY_H5, stop=1).columns
+    sensor_ids = [str(c) for c in cols]
+    id_to_ind = {s: k for k, s in enumerate(sensor_ids)}
+    d = pd.read_csv(C.DISTANCES_BAY_CSV, header=None, names=["from", "to", "cost"],
+                    dtype={"from": str, "to": str})
+    n = len(sensor_ids)
+    # DCRNN gen_adj_mx: distances start at inf (no diagonal zeros) before the kernel
+    raw = np.full((n, n), np.inf)
+    dd = d[d["from"].isin(id_to_ind) & d["to"].isin(id_to_ind)]
+    raw[dd["from"].map(id_to_ind).to_numpy(), dd["to"].map(id_to_ind).to_numpy()] = dd["cost"].to_numpy(float)
+    std = raw[~np.isinf(raw)].std()
+    adj = np.exp(-np.square(raw / std))
+    adj[adj < C.ADJ_KERNEL_THRESHOLD] = 0.0
+    return Network(sensor_ids=sensor_ids, adj=adj, dist=_distance_matrix(d, id_to_ind, n))
+
+
 def load_network() -> Network:
+    if C.DATASET == "pems-bay":
+        return load_network_bay()
     with open(C.ADJ_PKL, "rb") as f:
         sensor_ids, id_to_ind, adj = pickle.load(f, encoding="latin1")
     sensor_ids = [str(s) for s in sensor_ids]
@@ -86,7 +117,7 @@ def chronological_splits(T: int) -> dict[str, tuple[int, int]]:
 
 def load_dataset() -> Dataset:
     net = load_network()
-    df = pd.read_hdf(C.METR_LA_H5)
+    df = pd.read_hdf(C.PEMS_BAY_H5 if C.DATASET == "pems-bay" else C.METR_LA_H5)
     df.columns = [str(c) for c in df.columns]
     missing = set(net.sensor_ids) - set(df.columns)
     if missing:
