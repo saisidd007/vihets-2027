@@ -1,0 +1,6 @@
+detector,auroc,recall_sensor_faults,false_alarm_rate,balanced_accuracy
+cusum_changepoint,0.3726,0.9566,0.9162,0.5202
+hampel_filter,0.5607,0.2322,0.1184,0.5569
+isolation_forest,0.7478,0.7363,0.3711,0.6826
+one_class_svm,0.8537,0.6831,0.064,0.8095
+robust_z,0.4048,0.1562,0.1148,0.5207

@@ -1,0 +1,8 @@
+seed,k_tools,tools,fixed_rules_accuracy,fixed_rules_macro_f1,fixed_xgb_accuracy,fixed_xgb_macro_f1,fixed_xgb_coverage,fixed_xgb_selective_accuracy
+0,1,deviation,0.592,0.1684,0.8358,0.7511,0.498,0.9446
+0,2,deviation+neighbour_consensus,0.7535,0.3508,0.8633,0.7701,0.6304,0.9471
+0,3,deviation+neighbour_consensus+flatline,0.7783,0.4886,0.9448,0.9149,0.9779,0.9495
+0,4,deviation+neighbour_consensus+flatline+missing,0.8162,0.6613,0.9428,0.9116,0.9601,0.9535
+0,5,deviation+neighbour_consensus+flatline+missing+spike,0.8077,0.7525,0.9486,0.9247,0.988,0.9518
+0,6,deviation+neighbour_consensus+flatline+missing+spike+propagation,0.836,0.7433,0.9511,0.9283,0.9935,0.9518
+0,7,deviation+neighbour_consensus+flatline+missing+spike+propagation+drift,0.8523,0.7542,0.9569,0.9346,1.0,0.9569
