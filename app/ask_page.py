@@ -1,4 +1,4 @@
-"""Chat with the forensics agent (Claude-style UI).
+"""Traffic Sensor Forensics: chat with the agent.
 
 Run on its own:   streamlit run app/chat_app.py
 or as the "Ask" page of the dashboard.
@@ -37,7 +37,7 @@ WHO = {"adjudicator": "Adjudicator", "temporal": "Temporal agent", "spatial": "S
        "single": "Agent", "recovery": "Recovery agent"}
 
 # ------------------------------------------------------------------ look and feel
-ACCENT, BG, SURFACE, LINE, TEXT, MUTED = "#d97757", "#262624", "#30302e", "#3e3e3a", "#ece9e1", "#a3a099"
+ACCENT, BG, SURFACE, LINE, TEXT, MUTED = "#4fa3c7", "#1b1f24", "#242a31", "#343c45", "#e6e9ed", "#9aa4ae"
 
 CSS = f"""
 <style>
@@ -59,11 +59,9 @@ html, body, [class*="css"] {{color: {TEXT};}}
 [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {{flex-direction: row-reverse;}}
 [data-testid="chatAvatarIcon-user"] {{display: none;}}
 [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [data-testid="stChatMessageContent"] {{
-  background: #1d1c1a; border: 1px solid {LINE}; border-radius: 16px; padding: .55rem 1rem;
+  background: #2b333c; border: 1px solid {LINE}; border-radius: 16px; padding: .55rem 1rem;
   max-width: 80%; flex-grow: 0; margin-left: auto;}}
-[data-testid="chatAvatarIcon-assistant"] {{background: transparent !important;}}
-[data-testid="chatAvatarIcon-assistant"] svg {{display: none;}}
-[data-testid="chatAvatarIcon-assistant"]::after {{content: "✳"; color: {ACCENT}; font-size: 1.45rem; line-height: 1;}}
+[data-testid="chatAvatarIcon-assistant"] {{display: none;}}
 
 /* thinking block */
 [data-testid="stChatMessage"] [data-testid="stExpander"] details {{border: none; background: transparent;}}
@@ -89,9 +87,9 @@ html, body, [class*="css"] {{color: {TEXT};}}
 
 /* greeting + suggestions */
 .hello {{text-align: center; margin: 14vh 0 1.6rem 0;}}
-.hello .star {{color: {ACCENT}; font-size: 2.3rem; vertical-align: -0.2rem; margin-right: .5rem;}}
-.hello h1 {{font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 2.3rem;
-  color: {TEXT}; display: inline; letter-spacing: -.01em;}}
+.hello .tag {{color: {ACCENT}; font-size: .78rem; font-weight: 600; letter-spacing: .14em;
+  text-transform: uppercase;}}
+.hello h1 {{font-weight: 650; font-size: 2.2rem; color: {TEXT}; margin: .35rem 0 0 0; letter-spacing: -.02em;}}
 .hello p {{color: {MUTED}; margin-top: .7rem; font-size: .95rem;}}
 div[data-testid="stButton"] button {{background: {SURFACE}; border: 1px solid {LINE}; border-radius: 12px;
   color: {MUTED}; font-size: .86rem; text-align: left; padding: .55rem .8rem; width: 100%;}}
@@ -209,7 +207,7 @@ def answer_text(sensor, when, res, events) -> str:     # plain version (tests, l
 
 def flow_dot(events, res, flags_text) -> str:
     """The path this decision actually took, as a Graphviz diagram (dark theme)."""
-    base, llm, tool, good, bad, fin = "#30302e", "#3d3527", "#283a2f", "#2c4433", "#4a2d2a", "#3a2e28"
+    base, llm, tool, good, bad, fin = "#242a31", "#2d3a4a", "#25352f", "#264034", "#4a2c2c", "#1f3a4a"
     L = [f'digraph G {{ rankdir=TB; bgcolor="transparent"; nodesep=0.35; ranksep=0.32;'
          f'node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fontcolor="{TEXT}", '
          f'fillcolor="{base}", color="{LINE}"]; edge [color="#77756f", arrowsize=0.7];']
@@ -260,8 +258,8 @@ def _dark(fig, h):
     fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       height=h, margin=dict(l=10, r=10, t=20, b=10), font=dict(color=TEXT),
                       legend=dict(orientation="h", y=-0.22, font=dict(size=11)))
-    fig.update_xaxes(gridcolor="#3a3a37")
-    fig.update_yaxes(gridcolor="#3a3a37")
+    fig.update_xaxes(gridcolor="#2f363e")
+    fig.update_yaxes(gridcolor="#2f363e")
     return fig
 
 
@@ -308,13 +306,13 @@ def map_fig(ds, Xc, ref, sensor, t):
     ratio = np.where(Xc[t] > 0, Xc[t] / np.maximum(exp, 1), np.nan)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=loc.longitude, y=loc.latitude, mode="markers", name="other sensors",
-                             marker=dict(color="#4a4945", size=5), hoverinfo="skip"))
+                             marker=dict(color="#3a434d", size=5), hoverinfo="skip"))
     for group, sym, name in [(up, "triangle-up", "upstream"), (down, "triangle-down", "downstream")]:
         if group:
             fig.add_trace(go.Scatter(
                 x=loc.longitude[group], y=loc.latitude[group], mode="markers", name=name,
                 marker=dict(symbol=sym, size=13, color=ratio[group], cmin=0.3, cmax=1.1, colorscale="RdYlGn",
-                            line=dict(color="#1d1c1a", width=1),
+                            line=dict(color="#11151a", width=1),
                             colorbar=dict(title="speed / normal", x=1.02) if name == "upstream" else None),
                 text=[f"sensor {j}: {Xc[t, j]:.0f} mph (normal {exp[j]:.0f})" for j in group], hoverinfo="text"))
     fig.add_trace(go.Scatter(x=[loc.longitude[sensor]], y=[loc.latitude[sensor]], mode="markers+text",
@@ -382,9 +380,11 @@ def page(ds, Xc, ref, log, EP, seed: int = 0):
     show_truth = st.session_state.show_truth
 
     if not st.session_state.chat:
-        st.markdown("<div class='hello'><span class='star'>✳</span><h1>Which sensor should I look into?</h1>"
-                    "<p>Ask about any of the 207 Los Angeles road sensors at any time between 1 March and "
-                    "27 June 2012.<br>I only use the data up to that moment.</p></div>", unsafe_allow_html=True)
+        st.markdown("<div class='hello'><div class='tag'>VEHITS 2027 · Agentic Traffic Sensor Forensics</div>"
+                    "<h1>Traffic Sensor Forensics</h1>"
+                    "<p>Is a sensor broken, or is it real traffic? Ask about any of the 207 METR-LA road sensors "
+                    "(Los Angeles, 1 Mar – 27 Jun 2012).<br>The agents investigate with past data only, verify "
+                    "every claim, and say so when they are not sure.</p></div>", unsafe_allow_html=True)
         val = EP[(EP.split == "val") & (EP.label.isin(["C1", "C2", "C3", "C4", "C5"]))]
         ex = val.groupby("label").head(1).head(4)
         cols = st.columns(2)

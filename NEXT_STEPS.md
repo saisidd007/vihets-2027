@@ -19,11 +19,22 @@
 
 (The friend's GPU via Ollama would make either one an overnight run with no keys.)
 
+## Done on 20 Dec (morning, no Groq calls)
+- Baselines rerun on the D16 data (seeds 0–2): `outputs/baselines/`, log `outputs/baselines_d16_run.log`.
+- Parallel keys: `.env` holds GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3 (3 keys). `run_agents.py --workers N`
+  runs N keys at once; a key that hits its daily limit is swapped for the next unused one. Each record now
+  stores the git commit (V8). `--dry-run` shows what is left.
+- Test sample fixed: `outputs/runs/sample_test_s0_n10.csv` (60 cases, 10 per class).
+- `scripts/check_hypotheses.py`: PASS/FAIL table for every test in EVALUATION_TESTS.md, incl. ablations by
+  replay; writes `outputs/hypotheses/...`. Tested end to end with a fake LLM; 29 unit tests pass.
+- EVALUATION_TESTS.md section 7: reduced scope logged (before any test run).
+
 ## To do (in order)
-1. Pick A or B; get keys (or the friend's GPU).
-2. Add parallel-key support (3–4 keys at once → ~2–3 h instead of a day).
-3. Rerun baselines on the D16 data: `python scripts/run_baselines.py --seeds 0 1 2` (~40 min, no Groq). **Needed for a fair comparison.**
-4. Final runs on `--split test --per-class 10`.
-5. PASS/FAIL script → paper tables and plots (`EVALUATION_TESTS.md`).
-6. Git: everything is staged but **not committed**; remote `origin` = github.com/saisidd007/vihets-2027.
-7. Write the paper.
+1. Pick A or B.
+2. **Commit** (V8 needs a clean, committed src/ and scripts/ before final runs).
+3. Final runs (resume-safe; re-run the same command to continue):
+   `python scripts/run_agents.py --variant adaptive_direct --split test --per-class 10 --workers 3`
+   `python scripts/run_agents.py --variant fixed --split test --per-class 10 --workers 3`
+   (B also: `--variant single`)
+4. `python scripts/check_hypotheses.py --split test --per-class 10` → results.md → paper tables.
+5. Push to github.com/saisidd007/vihets-2027; write the paper.

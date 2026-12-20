@@ -8,12 +8,21 @@ Usage examples:
 All variants with the same --per-class/--seed use exactly the same episodes.
 Results are appended to outputs/runs/<variant>_b<budget>_s<seed>_n<per-class>.jsonl;
 re-running skips episodes already done (safe to stop and resume).
+
+Parallel keys (free Groq accounts): put GROQ_API_KEYS=key1,key2,key3 in .env, then e.g.
+  python scripts/run_agents.py --variant adaptive_direct --split test --per-class 10 --workers 3
+Each worker uses its own key; when a key's daily limit is used up the worker takes the next
+unused key, so 6 keys with --workers 3 run 3 at a time and then continue on the other 3.
+Results do not depend on the number of workers (temperature 0, one episode = one record), except
+for the shared exclusion registry (cap on ignored sensors per neighbourhood, 3 h window), which
+can only matter if two sampled episodes are within 3 h in the same neighbourhood.
 """
 import argparse
-import os
 import json
 import pickle
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -24,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from forensics import config as C  # noqa: E402
 from forensics.agents import Investigator, VariantConfig, result_to_dict  # noqa: E402
 from forensics.data import load_dataset  # noqa: E402
-from forensics.llm import make_llm, choose_backend, DailyLimitReached, LLMError  # noqa: E402
+from forensics.llm import (make_llm, choose_backend, groq_keys, key_label, KeyPool,  # noqa: E402
+                           DailyLimitReached, LLMError)
 from forensics.recovery import ExclusionRegistry  # noqa: E402
 from forensics.tools import CausalView, ToolContext  # noqa: E402
 
@@ -71,6 +81,18 @@ def sample_episodes(d: Path, per_class: int, seed: int, split: str) -> pd.DataFr
     return s
 
 
+def git_version() -> dict:
+    """Commit hash of the code/prompts used (V8). 'dirty' = uncommitted changes in src/ or scripts/."""
+    import subprocess
+    try:
+        h = subprocess.run(["git", "rev-parse", "HEAD"], cwd=C.ROOT, capture_output=True, text=True).stdout.strip()
+        st = subprocess.run(["git", "status", "--porcelain", "--", "src", "scripts"], cwd=C.ROOT,
+                            capture_output=True, text=True).stdout.strip()
+        return {"git_commit": h or None, "git_dirty": bool(st)}
+    except Exception:
+        return {"git_commit": None, "git_dirty": None}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", choices=list(VARIANTS), required=True)
@@ -84,6 +106,10 @@ def main():
     ap.add_argument("--split", choices=["val", "test"], default="val",
                     help="val for prompt development; test only for final experiments")
     ap.add_argument("--tag", default="", help="suffix for the output file, e.g. prompt version")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="parallel workers (Groq: one key each, from GROQ_API_KEYS / GROQ_API_KEY_2..; "
+                         "a worker whose key hits the daily limit takes the next unused key)")
+    ap.add_argument("--dry-run", action="store_true", help="only show the sample, keys and what is left to do")
     args = ap.parse_args()
 
     d = C.DATA_PROCESSED / f"seed{args.seed}"
@@ -96,45 +122,111 @@ def main():
     fewshot = (d / "fewshot.txt").read_text(encoding="utf-8")
 
     sample = sample_episodes(d, args.per_class, args.seed, args.split)
+    args.backend = args.backend or choose_backend()
     tag = f"_{args.tag}" if args.tag else ""
-    mtag = "" if args.backend == "groq" else "_" + args.model.replace(":", "-").replace("/", "-")
+    mtag = "" if args.backend == "groq" else "_" + (args.model or "default").replace(":", "-").replace("/", "-")
     out = C.OUTPUTS / "runs" / (f"{args.split}_{args.variant}_b{args.budget}_s{args.seed}_n{args.per_class}"
                                 f"{tag}{mtag}.jsonl")
     done = set()
     if out.exists():
         done = {json.loads(l)["episode_id"] for l in out.read_text().splitlines() if l.strip()}
+    todo = [ep for ep in sample.itertuples() if ep.episode_id not in done]
+    if args.limit:
+        todo = todo[:args.limit]
+
+    keys = groq_keys() if args.backend == "groq" else []
+    n_workers = max(1, args.workers)
+    if args.backend == "groq":
+        if not keys:
+            raise SystemExit("no Groq key: set GROQ_API_KEY (or GROQ_API_KEYS=k1,k2,...) in .env")
+        n_workers = min(n_workers, len(keys))
+    n_workers = max(1, min(n_workers, len(todo) or 1))
+    print(f"{args.variant}: {len(sample)} episodes, {len(done)} already done, {len(todo)} to do -> {out.name}")
+    print(f"backend {args.backend}; {len(keys)} Groq key(s) available; {n_workers} worker(s)")
+    if args.dry_run or not todo:
+        return
 
     cfg = VariantConfig(name=args.variant, budget=args.budget, **VARIANTS[args.variant])
-    args.backend = args.backend or choose_backend()
-    llm = make_llm(args.backend, args.model)
-    args.model = llm.model
-    inv = Investigator(llm, conf, cfg, fewshot=fewshot, registry=ExclusionRegistry())
-    print(f"{args.variant}: {len(sample)} episodes, {len(done)} already done, model {args.model}")
+    pool = KeyPool(keys) if keys else None
+    registry = ExclusionRegistry()      # shared, as in a sequential run (see note in the docstring)
+    version = git_version()
+    if version["git_dirty"]:
+        print("WARNING: src/ or scripts/ has uncommitted changes; commit before final runs (V8).")
+    todo_q: queue.Queue = queue.Queue()
+    for ep in todo:                      # in t_decide order
+        todo_q.put(ep)
+    write_lock, counter = threading.Lock(), {"n": 0}
+    stop = threading.Event()
+    stats, model_name = [], {}
+    t0 = time.time()
 
-    n_new, t0 = 0, time.time()
-    with open(out, "a", encoding="utf-8") as f:
-        for ep in sample.itertuples():
-            if ep.episode_id in done:
-                continue
+    def worker(wid: int, f):
+        key_i, key = (None, None)
+        if pool:
+            got = pool.take()
+            if got is None:
+                return
+            key_i, key = got
+        llm = make_llm(args.backend, args.model, api_key=key) if key else make_llm(args.backend, args.model)
+        model_name["m"] = llm.model
+        stats.append(llm.stats)
+        inv = Investigator(llm, conf, cfg, fewshot=fewshot, registry=registry)
+        who = f"w{wid}" + (f"/{key_label(key_i)}" if key_i is not None else "")
+        while not stop.is_set():
+            try:
+                ep = todo_q.get_nowait()
+            except queue.Empty:
+                return
             ctx = ToolContext(CausalView(Xc, ds.timestamps, int(ep.t_decide)), ds.net, ref)
             try:
                 r = inv.investigate(ep, ctx, str(ds.timestamps[int(ep.t_decide)]))
-            except DailyLimitReached as e:
-                print(f"STOPPED: {e}. Re-run the same command later to resume.")
-                break
-            except LLMError as e:
-                print(f"STOPPED on episode {ep.episode_id}: {e}")
-                break
+            except (DailyLimitReached, LLMError) as e:
+                key_problem = isinstance(e, DailyLimitReached) or (
+                    pool is not None and any(s_ in str(e) for s_ in ("401", "403", "nvalid API", "rganization")))
+                if not key_problem:
+                    print(f"[{who}] STOPPED on episode {ep.episode_id}: {e}", flush=True)
+                    stop.set()
+                    return
+                todo_q.put(ep)                       # give the episode back
+                if pool:
+                    pool.retire(key_i)
+                    got = pool.take()
+                    if got is not None:
+                        print(f"[{who}] {key_label(key_i)} unusable ({str(e)[:60]}); switching to {key_label(got[0])}",
+                              flush=True)
+                        key_i, key = got
+                        llm.set_key(key)
+                        who = f"w{wid}/{key_label(key_i)}"
+                        continue
+                print(f"[{who}] STOPPED: {e}. No unused key left; re-run the same command later to resume.",
+                      flush=True)
+                return
             rec = result_to_dict(r)
-            rec.update(model=args.model, backend=args.backend, budget=args.budget)
-            f.write(json.dumps(rec, default=float) + "\n")
-            f.flush()
-            n_new += 1
-            print(f"[{n_new}] ep {ep.episode_id} pred={r.pred} tools={r.tools_used} "
-                  f"action={r.action_final} llm_calls={r.n_llm_calls}", flush=True)
-            if args.limit and n_new >= args.limit:
-                break
-    print(f"done {n_new} episodes in {time.time() - t0:.0f}s; LLM stats {llm.stats}")
+            rec.update(model=llm.model, backend=args.backend, budget=args.budget, **version)
+            with write_lock:
+                f.write(json.dumps(rec, default=float) + "\n")
+                f.flush()
+                counter["n"] += 1
+                print(f"[{counter['n']}/{len(todo)} {who}] ep {ep.episode_id} pred={r.pred} "
+                      f"tools={r.tools_used} action={r.action_final} llm_calls={r.n_llm_calls}", flush=True)
+
+    with open(out, "a", encoding="utf-8") as f:
+        threads = [threading.Thread(target=worker, args=(w + 1, f), daemon=True) for w in range(n_workers)]
+        for th in threads:
+            th.start()
+        try:
+            for th in threads:
+                while th.is_alive():
+                    th.join(timeout=1)
+        except KeyboardInterrupt:
+            stop.set()
+            print("interrupted: finishing the episodes in progress, then stopping (safe to resume)")
+            for th in threads:
+                th.join()
+    tot = {k: round(sum(s_[k] for s_ in stats), 1) for k in (stats[0] if stats else {})}
+    left = todo_q.qsize()
+    print(f"done {counter['n']} episodes in {time.time() - t0:.0f}s ({left} left); "
+          f"model {model_name.get('m')}; LLM stats {tot}")
 
 
 if __name__ == "__main__":

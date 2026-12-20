@@ -7,7 +7,8 @@
 * Temperature 0 for repeatability.
 
 The API key is read from GROQ_API_KEY (environment) or the project's `.env` file and is
-never written to logs.
+never written to logs. Several keys (free accounts) can be given as GROQ_API_KEYS=k1,k2,...
+and/or GROQ_API_KEY_2, GROQ_API_KEY_3, ...: see `groq_keys()` and `KeyPool`.
 """
 from __future__ import annotations
 
@@ -45,6 +46,44 @@ def _load_key() -> str | None:
     return _setting("GROQ_API_KEY")
 
 
+def groq_keys() -> list[str]:
+    """All distinct Groq keys: GROQ_API_KEYS (comma-separated), GROQ_API_KEY, GROQ_API_KEY_2..20."""
+    keys = [k.strip() for k in (_setting("GROQ_API_KEYS") or "").split(",") if k.strip()]
+    for name in ["GROQ_API_KEY"] + [f"GROQ_API_KEY_{i}" for i in range(2, 21)]:
+        v = _setting(name)
+        if v:
+            keys.append(v)
+    return list(dict.fromkeys(keys))           # de-duplicate, keep order
+
+
+def key_label(i: int) -> str:
+    """Safe name for a key in logs (never the key itself)."""
+    return f"key#{i + 1}"
+
+
+class KeyPool:
+    """Hands out Groq keys to parallel workers. A key whose daily limit is used up is retired;
+    the worker then takes the next unused key. Thread-safe."""
+
+    def __init__(self, keys: list[str]):
+        import threading
+        self._free = list(range(len(keys)))
+        self._keys = keys
+        self._lock = threading.Lock()
+        self.retired: list[int] = []
+
+    def take(self) -> tuple[int, str] | None:
+        with self._lock:
+            if not self._free:
+                return None
+            i = self._free.pop(0)
+            return i, self._keys[i]
+
+    def retire(self, i: int) -> None:
+        with self._lock:
+            self.retired.append(i)
+
+
 OLLAMA_SETTINGS = ("OLLAMA_API_KEY", "OLLAMA_MODEL", "OLLAMA_HOST")
 
 
@@ -77,11 +116,15 @@ def _parse_json(text: str) -> dict:
 
 
 class GroqLLM:
-    def __init__(self, model: str = DEFAULT_MODEL, cache: Path = CACHE_DB, max_retries: int = 8):
+    def __init__(self, model: str = DEFAULT_MODEL, cache: Path = CACHE_DB, max_retries: int = 8,
+                 api_key: str | None = None):
         self.model = model
         self.max_retries = max_retries
+        self.api_key = api_key                   # None: GROQ_API_KEY from environment / .env
         cache.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cache, check_same_thread=False)   # the Streamlit chat calls from worker threads
+        # check_same_thread=False: the Streamlit chat calls from worker threads; timeout: parallel
+        # runners (one connection each) write to the same cache file
+        self.db = sqlite3.connect(cache, check_same_thread=False, timeout=60)
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (key TEXT PRIMARY KEY, model TEXT, "
                         "request TEXT, response TEXT, usage TEXT, latency REAL, created REAL)")
         self._chat = None
@@ -89,13 +132,17 @@ class GroqLLM:
 
     def _chat_model(self, max_tokens: int):
         if self._chat is None:
-            key = _load_key()
+            key = self.api_key or _load_key()
             if not key:
                 raise LLMError("GROQ_API_KEY not set (environment variable or .env file)")
             from langchain_groq import ChatGroq
             self._chat = ChatGroq(model=self.model, temperature=0, api_key=key, max_retries=0,
                                   model_kwargs={"response_format": {"type": "json_object"}})
         return self._chat.bind(max_tokens=max_tokens)
+
+    def set_key(self, api_key: str) -> None:
+        """Switch to another key (e.g. after a daily limit); the cache is unaffected."""
+        self.api_key, self._chat = api_key, None
 
     def chat_json(self, messages: list[dict], max_tokens: int = 1500) -> dict:
         req = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": max_tokens}
@@ -171,7 +218,7 @@ class OllamaLLM:
         from langchain_ollama import ChatOllama
         self.model = model
         cache.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cache, check_same_thread=False)   # the Streamlit chat calls from worker threads
+        self.db = sqlite3.connect(cache, check_same_thread=False, timeout=60)   # Streamlit worker threads; parallel runners
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (key TEXT PRIMARY KEY, model TEXT, "
                         "request TEXT, response TEXT, usage TEXT, latency REAL, created REAL)")
         self.num_ctx = int(_setting("OLLAMA_NUM_CTX") or 8192)
@@ -220,11 +267,11 @@ class OllamaLLM:
         raise LLMError(f"Ollama returned invalid JSON 3 times: {last_err}")
 
 
-def make_llm(backend: str | None = None, model: str | None = None):
+def make_llm(backend: str | None = None, model: str | None = None, api_key: str | None = None):
     """backend: 'groq' or 'ollama'. If not given: Ollama when an Ollama setting exists, else Groq."""
     backend = (backend or choose_backend()).lower()
     if backend == "groq":
-        return GroqLLM(model=model or DEFAULT_MODEL)
+        return GroqLLM(model=model or DEFAULT_MODEL, api_key=api_key)
     if backend == "ollama":
         return OllamaLLM(model=model or _setting("OLLAMA_MODEL") or "qwen2.5:7b")
     raise ValueError(f"unknown backend {backend}")

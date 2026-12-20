@@ -1,4 +1,4 @@
-"""Stand-alone chat with the sensor forensics agent (Claude-style).
+"""Traffic Sensor Forensics: stand-alone chat with the agent.
 
 Run:  streamlit run app/chat_app.py
 """
@@ -17,7 +17,7 @@ from forensics import config as C  # noqa: E402
 from forensics.data import load_dataset  # noqa: E402
 from ask_page import page  # noqa: E402
 
-st.set_page_config(page_title="Sensor Forensics", page_icon="✳", layout="centered",
+st.set_page_config(page_title="Traffic Sensor Forensics", page_icon="🚦", layout="centered",
                    initial_sidebar_state="collapsed")
 SEED = 0
 D = C.DATA_PROCESSED / f"seed{SEED}"

@@ -1,8 +1,8 @@
 seed,k_tools,tools,fixed_rules_accuracy,fixed_rules_macro_f1,fixed_xgb_accuracy,fixed_xgb_macro_f1,fixed_xgb_coverage,fixed_xgb_selective_accuracy
-0,1,deviation,0.693,0.1908,0.8802,0.778,0.5386,0.9589
-0,2,deviation+neighbour_consensus,0.814,0.3809,0.905,0.8083,0.7536,0.9515
-0,3,deviation+neighbour_consensus+flatline,0.8507,0.5428,0.9265,0.8712,0.8673,0.9528
-0,4,deviation+neighbour_consensus+flatline+missing,0.8607,0.6651,0.9294,0.8769,0.9031,0.9517
-0,5,deviation+neighbour_consensus+flatline+missing+spike,0.6633,0.6554,0.9321,0.8848,0.9092,0.951
-0,6,deviation+neighbour_consensus+flatline+missing+spike+propagation,0.8057,0.6501,0.9362,0.8942,0.9116,0.9519
-0,7,deviation+neighbour_consensus+flatline+missing+spike+propagation+drift,0.805,0.6467,0.9379,0.8957,0.925,0.956
+0,1,deviation,0.6764,0.1899,0.8855,0.7955,0.6494,0.9528
+0,2,deviation+neighbour_consensus,0.8029,0.3795,0.9146,0.8385,0.792,0.9538
+0,3,deviation+neighbour_consensus+flatline,0.8421,0.5417,0.9325,0.892,0.8977,0.956
+0,4,deviation+neighbour_consensus+flatline+missing,0.8561,0.6685,0.9353,0.8979,0.9299,0.9503
+0,5,deviation+neighbour_consensus+flatline+missing+spike,0.6746,0.6646,0.9452,0.9193,1.0,0.9452
+0,6,deviation+neighbour_consensus+flatline+missing+spike+propagation,0.8094,0.6593,0.9468,0.9203,0.98,0.9518
+0,7,deviation+neighbour_consensus+flatline+missing+spike+propagation+drift,0.8086,0.6559,0.9491,0.9259,0.993,0.9521

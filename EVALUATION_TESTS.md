@@ -145,7 +145,7 @@ selecting and scoring** (methods never see it). All methods are scored on the sa
 
 | Item | Needed for | Status |
 |---|---|---|
-| `scripts/check_hypotheses.py`: reads all run files, computes every metric above, prints the PASS/FAIL table | everything | to do |
+| `scripts/check_hypotheses.py`: reads all run files, computes every metric above, prints the PASS/FAIL table | everything | done (20 Dec) |
 | Robustness benchmark: faulty neighbours, unseen severities, fault combinations | S7, S8 | to do |
 | Variants `adaptive_noverify`, `adaptive_nogate`, `single_gated` at budgets 2/3/4 | H2, H3 | code exists; runs to do |
 | Human review sheet for 50 reports | H3-5 | to do |
@@ -154,3 +154,23 @@ selecting and scoring** (methods never see it). All methods are scored on the sa
 ## 7. Changes to this plan
 
 *(Any change after 19 Dec 2026 is logged here with the date and reason.)*
+
+### 20 Dec 2026: reduced scope (decided before any test-split run)
+Reason: limited time and the free Groq quota (100 requests/day per account).
+- **Sample size:** 60 test cases (10 per class, `outputs/runs/sample_test_s0_n10.csv`, seed 0), not 120.
+  Small subsets (S1–S6, S9) may have few or no cases; they are reported with their n, or as NOT RUN.
+- **Ablations by replay, not separate runs:** "no claim check", "no confidence gate" and "neither" are
+  re-scored from the saved AG transcripts (rules in `scripts/check_hypotheses.py`, docstring). This is
+  an approximation: a real run without the checks could have taken a different path after the point
+  where the check fired. Used for H3-1 and H3-2.
+- **Budgets:** only budget 4 is run. H2-1 needs ≥ 2 budgets to pass, so it is reported as FAIL/NOT RUN
+  unless budgets 2 or 3 are added later; the criterion is not changed.
+- **Not run:** SA+ (H2-4), robustness set (S7, S8), small local model (C3), human check (H3-5).
+- **H1 statistics:** seeds 0–2 are pooled with a paired bootstrap stratified by seed; per-seed values
+  are printed too.
+- **H2-2:** the fixed rule pipeline FX-k is scored on the same 60 cases; AG's abstentions count as
+  misses in its macro-F1 (conservative for AG).
+- **LLM runs actually made (decided 20 Dec, morning):** AG (`adaptive_direct`, budget 4) and FX (`fixed`,
+  budget 4) on the 60 test cases. SA was not run, so H2-3 is NOT RUN. The code was not committed before the
+  runs (records carry commit 2115ab3 + uncommitted changes), so V8 is reported as FAIL.
+- All test IDs, metrics and pass thresholds are otherwise unchanged.
