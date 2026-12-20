@@ -199,7 +199,12 @@ def _apply_sensor_fault(kind, X, Xc, i, s, L, params, rng) -> dict:
         return {"value": round(float(v), 3)}
     if kind == "drift":
         delta = _ru(rng, params.drift_delta) * (1 if rng.random() < 0.5 else -1)
-        bias = delta * np.arange(1, L + 1) / L
+        ramp = np.arange(1, L + 1) / L
+        # an upward drift on a free-flowing sensor would be cut off by the 70 mph cap and turn into a
+        # flat run at 70 (indistinguishable from a stuck sensor): drift downward in that case
+        if delta > 0 and np.mean(seg + delta * ramp > SPEED_CEIL) > 0.05:
+            delta = -delta
+        bias = delta * ramp
         Xc[s:s + L, i] = np.clip(seg + bias, SPEED_FLOOR, SPEED_CEIL)
         return {"final_bias_mph": round(delta, 2)}
     if kind == "dropout":

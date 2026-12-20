@@ -1,0 +1,6 @@
+seed,detector,auroc,threshold,recall_sensor_faults,false_alarm_rate,balanced_accuracy
+2,robust_z,0.3271,17.84,0.0644,0.0661,0.4991
+2,hampel_filter,0.4567,2.0,0.1342,0.1223,0.506
+2,cusum_changepoint,0.4184,175.708,0.0096,0.0154,0.4971
+2,isolation_forest,0.825,-0.057,0.6726,0.1846,0.744
+2,one_class_svm,0.8601,0.243,0.6178,0.0742,0.7718

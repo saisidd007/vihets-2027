@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from forensics import config as C  # noqa: E402
 from forensics.data import load_dataset  # noqa: E402
 from forensics.reference import build_reference  # noqa: E402
-from forensics.episodes import build_episodes, label_episodes, detection_report  # noqa: E402
+from forensics.episodes import build_episodes, label_episodes, detection_report, exclude_original_spikes  # noqa: E402
 from forensics.tools import CausalView, ToolContext, feature_vector  # noqa: E402
 
 NOFAULT_SAMPLE = {"train": 6000, "val": 1500, "test": 3000}
@@ -74,6 +74,9 @@ def main():
     feats = pd.DataFrame(rows)
     front = ["episode_id", "split", "sensor", "t_decide", "label"]
     feats = feats[front + [c for c in feats.columns if c not in front]]
+    ep, feats, n_ex = exclude_original_spikes(ep, feats)          # DECISIONS D16
+    print(f"excluded {n_ex} no-fault alerts with a spike-like glitch in the original data")
+    ep.to_csv(d / "episodes.csv", index=False)
     feats.to_csv(d / "features.csv.gz", index=False)
     print(feats.groupby(["split", "label"]).size().unstack(fill_value=0))
     print("saved to", d)

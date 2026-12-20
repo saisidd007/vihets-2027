@@ -1,0 +1,9 @@
+method,n,answered,coverage,correct_when_answered,selective_acc,wrong,tools_per_case
+"OUR AGENT (adaptive, LLM)",25,18,0.72,15/18,0.833,3,3.0
+rule cascade (all 7 tools),25,25,1.0,17/25,0.68,8,7
+"XGBoost, all 7 tools (always answers)",25,25,1.0,21/25,0.84,4,7
+"XGBoost, all 7 tools (+ 'I don't know' below 0.75)",25,24,0.96,20/24,0.833,4,7
+"XGBoost, fixed first 4 tools (always answers)",25,25,1.0,19/25,0.76,6,4
+"XGBoost, fixed first 4 tools (+ 'I don't know' below 0.75)",25,23,0.92,19/23,0.826,4,4
+"Random Forest, all 7 tools (always answers)",25,25,1.0,22/25,0.88,3,7
+"Random Forest, all 7 tools (+ 'I don't know' below 0.57)",25,18,0.72,15/18,0.833,3,7

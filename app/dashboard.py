@@ -4,6 +4,7 @@ Run:  streamlit run app/dashboard.py
 Everything is read from local files; nothing is sent anywhere.
 
 Pages
+  Ask            - chat with the agent: "status of sensor 42 at 10 am on 5 June", every step shown live
   Runs overview  - scores of each agent run (coverage, accuracy, actions, cost)
   Case explorer  - one case: speed chart, the agent's steps, evidence, claims, decision, action
   Fake faults    - browse the injected faults of the benchmark
@@ -22,6 +23,7 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "app"))
 from forensics import config as C  # noqa: E402
 from forensics.agents import LABEL_TEXT, check_claims  # noqa: E402
 from forensics.data import load_dataset  # noqa: E402
@@ -98,11 +100,16 @@ def speed_chart(sensor: int, t_alert: int, t_decide: int, hours_before=6, hours_
     return fig
 
 
-page = st.sidebar.radio("Page", ["Runs overview", "Case explorer", "Fake faults"])
+page = st.sidebar.radio("Page", ["Ask", "Runs overview", "Case explorer", "Fake faults"])
 run_files = sorted(RUNS.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
 
+# ------------------------------------------------------------------ chat
+if page == "Ask":
+    from ask_page import page as ask_page
+    ask_page(ds, Xc, ref, log, EP, seed=SEED)
+
 # ------------------------------------------------------------------ runs overview
-if page == "Runs overview":
+elif page == "Runs overview":
     st.title("Agent runs")
     st.caption("C6 = 'I don't know' (not counted right or wrong). Where nothing was injected, "
                "C0 and C5 both count as correct.")

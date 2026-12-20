@@ -105,3 +105,19 @@ def test_rule1_never_hide_traffic_change(env):
     _, ctx, ep = env
     v = verify_action(ctx, ep.sensor, "C5", "Ignore", ep.t_alert, ep.t_decide, ExclusionRegistry())
     assert v["final"] == "Keep" and not v["verified"]
+
+
+def test_list_reply_does_not_crash():
+    """A model that answers with a JSON list (or a bare value) must not crash the graph."""
+    from forensics.agents import Investigator
+    inv = Investigator.__new__(Investigator)
+    inv.cfg, inv.listener = VariantConfig(name="t"), None
+
+    class L:
+        def __init__(self, r): self.r = r
+        def chat_json(self, m, **k): return self.r
+
+    for reply, want in [([{"action": "decide"}], {"action": "decide"}), ("x", {}), ([], {})]:
+        inv.llm = L(reply)
+        s = {"n_llm_calls": 0, "transcript": [], "notes": []}
+        assert inv._ask(s, [{"role": "user", "content": "q"}]) == want

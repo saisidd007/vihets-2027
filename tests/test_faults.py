@@ -82,3 +82,14 @@ def test_jam_spreads_upstream_with_delay(bench):
         delay = ev.params.map(lambda p: p["delay_steps"]).to_numpy()
         order = np.argsort(d)
         assert np.all(np.diff(delay[order]) >= 0)             # farther -> later
+
+
+def test_drift_not_erased_by_speed_cap(bench):
+    """A drift must keep most of its intended size: the 70 mph cap must not turn it into a flat run."""
+    import ast
+    _, X0, Xc, log, _ = bench
+    for _, r in log[log.kind == "drift"].iterrows():
+        s, e, i = int(r.start), int(r.end), int(r.sensor)
+        p = r.params if isinstance(r.params, dict) else ast.literal_eval(r.params)
+        want = abs(p["final_bias_mph"])
+        assert np.abs(Xc[s:e, i] - X0[s:e, i]).max() >= 0.7 * want

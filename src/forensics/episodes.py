@@ -101,3 +101,18 @@ def detection_report(ep: pd.DataFrame, log: pd.DataFrame) -> pd.DataFrame:
     found = set(ep.loc[ep.inj_id >= 0, "inj_id"])
     log = log.assign(detected=log.inj_id.isin(found))
     return log.groupby(["split", "label"]).detected.agg(["sum", "count", "mean"]).round(3)
+
+
+# DECISIONS D16: NOFAULT alerts whose ORIGINAL data already shows a spike-like glitch (a jump of
+# >= 20 mph lasting 1-2 readings, the signature of an injected spike) cannot be verified either way.
+# Like originally broken data (D6) they are excluded from training and scoring, for every method.
+SPIKE_LIKE_JUMP_MPH = 20.0
+
+
+def exclude_original_spikes(ep: pd.DataFrame, feats: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+    look = ((feats.label == "NOFAULT") & (feats["spike.max_outlier_dev_mph"] >= SPIKE_LIKE_JUMP_MPH)
+            & (feats["spike.max_outlier_run"] <= 2))
+    ids = set(feats.loc[look, "episode_id"])
+    ep = ep.copy()
+    ep.loc[ep.episode_id.isin(ids), "label"] = "EXCLUDED_SPIKE"
+    return ep, feats[~look].reset_index(drop=True), len(ids)

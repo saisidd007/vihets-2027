@@ -81,7 +81,7 @@ class GroqLLM:
         self.model = model
         self.max_retries = max_retries
         cache.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cache)
+        self.db = sqlite3.connect(cache, check_same_thread=False)   # the Streamlit chat calls from worker threads
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (key TEXT PRIMARY KEY, model TEXT, "
                         "request TEXT, response TEXT, usage TEXT, latency REAL, created REAL)")
         self._chat = None
@@ -171,7 +171,7 @@ class OllamaLLM:
         from langchain_ollama import ChatOllama
         self.model = model
         cache.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cache)
+        self.db = sqlite3.connect(cache, check_same_thread=False)   # the Streamlit chat calls from worker threads
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (key TEXT PRIMARY KEY, model TEXT, "
                         "request TEXT, response TEXT, usage TEXT, latency REAL, created REAL)")
         self.num_ctx = int(_setting("OLLAMA_NUM_CTX") or 8192)

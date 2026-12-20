@@ -47,9 +47,17 @@ SEEN_TEST = C.OUTPUTS / "runs" / "test_episodes_seen_during_development.txt"
 def sample_episodes(d: Path, per_class: int, seed: int, split: str) -> pd.DataFrame:
     """Balanced sample. Test episodes looked at during prompt development are never reused."""
     path = C.OUTPUTS / "runs" / f"sample_{split}_s{seed}_n{per_class}.csv"
-    if path.exists():
-        return pd.read_csv(path)
     ep = pd.read_csv(d / "episodes.csv")
+    if path.exists():
+        s = pd.read_csv(path)
+        cur = ep.set_index("episode_id")
+        same = s.episode_id.isin(cur.index).all() and (
+            cur.loc[s.episode_id, ["sensor", "t_decide", "label"]].values == s[["sensor", "t_decide", "label"]].values
+        ).all()
+        if not same:
+            raise SystemExit(f"{path.name} does not match the current benchmark (it was rebuilt). "
+                             "Move the old sample and runs away, then run again.")
+        return s
     feats = pd.read_csv(d / "features.csv.gz", usecols=["episode_id"])
     ep = ep[(ep.split == split) & ep.episode_id.isin(feats.episode_id)]
     if split == "test" and SEEN_TEST.exists():

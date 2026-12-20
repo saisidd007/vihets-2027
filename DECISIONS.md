@@ -133,6 +133,24 @@ Build an AI "detective team" that looks at a strange traffic sensor reading, wor
 - Where **nothing was faked**, the answer log only says **"no broken sensor"**: both **C0 Normal** and **C5 Traffic jam** count as correct, and the correct action is **Keep**.
 - Reason: we can't verify real jams, but we can be sure the sensor wasn't broken by us. Avoids marking a correct "jam" answer as wrong.
 
+### D14. When is the agent's answer accepted? (20 Dec 2026, tuned on validation only)
+- The LLM's answer is accepted only if the **evidence model's top choice is the same label** with probability **≥ 0.75** (before: ≥ 0.86).
+- If they **disagree**, the agent is pushed up to 2 times to collect more evidence; if they still disagree → **"I don't know"**. The agent never copies the model's label against the LLM.
+- Reason: on 30 validation cases the 0.86 bar discarded correct answers (e.g. dropouts at 0.76). 0.75 is the same cut-off chosen on validation for XGBoost. Copying the model on disagreement was rejected: it would make the agent a copy of XGBoost and was chosen from too few cases.
+- Same rule for every LLM variant (fair comparison).
+- Also fixed: the spike (C1) worked example contradicted the spike rule (`back_to_normal_now` false); it now shows a spike that is back to normal.
+
+### D15. Benchmark fix + data-based prompt rules (20 Dec 2026)
+- **Bug:** an upward drift on a free-flowing sensor was cut off by the 70 mph cap and became "70.0 repeated" — identical to a stuck sensor. 10% of drifts were mostly erased, 27% weakened. **Fix:** such drifts now go downward. All 3 seeds, the confidence model, the baselines and recovery results were rebuilt; earlier LLM runs are archived in `outputs/runs/v1_drift_bug/` and are not comparable.
+- **Prompt rules now use numbers measured on the training split** (e.g. spike jump ≥ 20 mph; stuck = same value ≥ 4×; jam = ≥ 25% of trusted neighbours slow and ≥ 6 of 12 readings far off). "Back to normal" was removed as a spike test: it does not separate spikes from normal blips.
+- **Worked examples:** one *typical* training case per class (closest to its class median, not random), plus two **look-alikes** (a small blip that is normal; a brief dip with few slow neighbours that is normal). Training split only.
+- **Target before freezing the prompts:** LLM label accuracy ≥ 85% on validation (≈ XGBoost), false claims = 0.
+
+### D16. Original spike-like glitches are excluded (20 Dec 2026; answers the open "spike question": option A)
+- No-fault alerts whose original data already shows a spike-like glitch (jump ≥ 20 mph lasting 1–2 readings) are relabelled `EXCLUDED_SPIKE` and left out of training and scoring (~900 per seed, ~8% of sampled no-fault alerts). Reason: as with D6, their true status cannot be verified; labelling them "no fault" taught the evidence model that spikes are normal (val spike recall 56% → 95% after the change).
+- Prompts are **frozen** (version p4). The evidence models of seeds 0–2 were retrained.
+- ⚠️ **Open:** the non-LLM baselines in `outputs/baselines/` were trained **before** D16. Before the final comparison they must be rerun on the same data (`python scripts/run_baselines.py --seeds 0 1 2`), otherwise the comparison is not like-for-like.
+
 ---
 
 ## 3. Hypotheses and how we test them
