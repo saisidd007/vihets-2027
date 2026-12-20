@@ -1,5 +1,6 @@
 method,coverage,selective_acc,accuracy_all (C6=wrong),macro_f1 (C6=miss)
 AG,0.883,0.849,0.75,0.796
+FX,0.8,0.792,0.633,0.67
 AG-noverify,0.883,0.849,0.75,0.796
 AG-nogate,0.983,0.814,0.8,0.81
 AG-neither,1.0,0.767,0.767,0.764
